@@ -23,8 +23,6 @@ import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.item.*;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -69,6 +67,7 @@ public class ParryHelper {
     }
 
     public static boolean blockingFullyNegatesDamage(DamageSource source, ItemStack stack, LivingEntity user) {
+        if (stack.getItem() instanceof ShieldItem) return true;
         if (source.isExplosive()) {
             ParryItem parryItem = ((ParryItem) stack.getItem());
             return explosionCanBeBlocked(parryItem) && explosionWasSuccessfullyBlocked(parryItem, user) && parryItem.frycparry_getParryAttributes().getExplosionDamageTakenAfterBlock() <= 0f;
@@ -109,7 +108,7 @@ public class ParryHelper {
     }
 
 
-    //vanilla blockedByShield method with additional parameter
+    //vanilla blockedByShield method with additional parameter and yaw check
     public static boolean attackWasBlocked(DamageSource source, LivingEntity user) {
         Entity entity = source.getSource();
         boolean bl = false;
@@ -122,7 +121,7 @@ public class ParryHelper {
         if (!source.bypassesArmor() && user.isBlocking() && !bl) {
             Vec3d vec3d = source.getPosition();
             if (vec3d != null) {
-                Vec3d vec3d2 = user.getRotationVector(0.0F, user.getHeadYaw());
+                Vec3d vec3d2 = user.getRotationVector(0.0F, user.getHeadYaw()); // Check for yaw
                 Vec3d vec3d3 = vec3d.relativize(user.getPos());
                 vec3d3 = (new Vec3d(vec3d3.x, 0.0, vec3d3.z)).normalize();
                 return vec3d3.dotProduct(vec3d2) < 0.0;
@@ -251,12 +250,7 @@ public class ParryHelper {
 
     public static boolean hasAttackSpeedAttribute(ItemStack stack) {
         Multimap<EntityAttribute, EntityAttributeModifier> modifiers = stack.getAttributeModifiers(EquipmentSlot.MAINHAND);
-        for (Map.Entry<EntityAttribute, EntityAttributeModifier> entry : modifiers.entries()) {
-            if (entry.getKey() == EntityAttributes.GENERIC_ATTACK_SPEED) {
-                return true;
-            }
-        }
-        return false;
+        return modifiers.entries().stream().anyMatch(entry -> entry.getKey() == EntityAttributes.GENERIC_ATTACK_SPEED);
     }
 
 

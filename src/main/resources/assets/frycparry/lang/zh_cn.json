@@ -105,7 +105,7 @@
   "text.autoconfig.frycparry.option.mace.cooldownAfterMaceParryAction": "招架攻击或射弹后的冷却时间【需重载】",
   "text.autoconfig.frycparry.option.server.cooldownAfterParryAction": "招架攻击或射弹后的冷却时间【需重载】",
 
-  "text.autoconfig.frycparry.option.shield.cooldownAfterShieldParryAction.@Tooltip": "大于0的值表示物品将被禁用的游戏刻数；\n 当此值小于0时，冷却时间基于攻击速度，此值为倍数；\n （例如，若此值设为-5，冷却时间将为：基于攻击速度的值 * 5）；",
+  "text.autoconfig.frycparry.option.shield.cooldownAfterShieldParryAction.@Tooltip": "大于0的值表示物品将被禁用的游戏刻数；\n 当此值为0时，冷却时间为盾牌自身格挡冷却时间；\n 当此值小于0时，冷却时间基于攻击速度，此值为倍数；\n （例如，若此值设为-5，冷却时间将为：基于攻击速度的值 * 5）；",
   "text.autoconfig.frycparry.option.axe.cooldownAfterAxeParryAction.@Tooltip": "大于0的值表示物品将被禁用的游戏刻数；\n 当此值小于0时，冷却时间基于攻击速度，此值为倍数；\n （例如，若此值设为-5，冷却时间将为：基于攻击速度的值 * 5）；",
   "text.autoconfig.frycparry.option.pickaxe.cooldownAfterPickaxeParryAction.@Tooltip": "大于0的值表示物品将被禁用的游戏刻数；\n 当此值小于0时，冷却时间基于攻击速度，此值为倍数；\n （例如，若此值设为-5，冷却时间将为：基于攻击速度的值 * 5）；",
   "text.autoconfig.frycparry.option.sword.cooldownAfterSwordParryAction.@Tooltip": "大于0的值表示物品将被禁用的游戏刻数；\n 当此值小于0时，冷却时间基于攻击速度，此值为倍数；\n （例如，若此值设为-5，冷却时间将为：基于攻击速度的值 * 5）；",

@@ -2,6 +2,9 @@ package net.fryc.frycparry.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fryc.frycparry.FrycParry;
@@ -21,6 +24,7 @@ import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.player.ItemCooldownManager;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.*;
 import net.minecraft.network.PacketByteBuf;
@@ -30,6 +34,7 @@ import net.minecraft.util.UseAction;
 import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -40,9 +45,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(LivingEntity.class)
 abstract class LivingEntityMixin extends Entity implements CanBlock {
 
+    @Unique
     private static final TrackedData<Boolean> BLOCKING_DATA;
+    @Unique
     private static final TrackedData<Boolean> PARRY_DATA;
 
+    @Unique
     public int parryTimer = 0;
 
     @Shadow
@@ -67,15 +75,27 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
         }
     }
 
+    @Inject(method = "applyArmorToDamage", at = @At("HEAD"), cancellable = true)
+    private void injectCalcArmorDamage(DamageSource pSource, float pAmount, CallbackInfoReturnable<Float> cir){
+        if (this.frycparry_getParryDataValue() && pAmount == 0.0f){
+            cir.setReturnValue(0.0f);
+        }
+        this.frycparry_setParryDataToFalse();
+    }
 
-    @Inject(method = "damage(Lnet/minecraft/entity/damage/DamageSource;F)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/LivingEntity;damageShield(F)V", shift = At.Shift.AFTER))
-    private void parryOrFullyBlock(DamageSource source, float amount, CallbackInfoReturnable<Boolean> ret) { // <----- executed only on server
+
+    @Inject(method = "damage(Lnet/minecraft/entity/damage/DamageSource;F)Z", at = {
+            @At(value = "CONSTANT", args = {"classValue=net/minecraft/item/ShieldItem"}, ordinal = 0, shift = At.Shift.BEFORE),
+            @At(value = "CONSTANT", args = {"classValue=net/minecraft/class_1819"}, ordinal = 0, shift = At.Shift.BEFORE)
+    }, require = 1)
+    private void parryOrFullyBlock(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir, @Local(argsOnly = true, index = 2) LocalFloatRef amountRef) { // <----- executed only on server
         LivingEntity dys = ((LivingEntity) (Object) this);
         boolean shouldSwingHand = false;
         boolean playSound = true;
         if (ParryHelper.isItemParryEnabled(dys.getActiveItem())) {
+            Item item = dys.getActiveItem().getItem();
             if (((CanBlock) dys).frycparry_getParryDataValue()) { // <--- checks if attack was parried
-                ((CanBlock) dys).frycparry_setParryDataToFalse();
+                amountRef.set(0);
                 ((CanBlock) dys).frycparry_setParryTimer(dys.getWorld(), 10);
                 shouldSwingHand = true;
 
@@ -91,13 +111,14 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
 
                             //disabling block after parrying axe attack (when config allows it)
                             if (isAxeWielder(attacker) && FrycParry.config.server.disableBlockAfterParryingAxeAttack) {
-                                ParryHelper.disableParryItem(player, dys.getActiveItem().getItem());
+                                ParryHelper.disableParryItem(player, item);
                                 dys.swingHand(dys.getActiveHand(), true);
                                 playSound = false;
                             }
                         }
                     }
                 }
+                if (ParryHelper.hasShieldEquipped(dys) && dys instanceof PlayerEntity player) player.getItemCooldownManager().set(item, (int) ((ParryItem) item).frycparry_getParryAttributes().getCooldownAfterParryAction());
 
                 if (playSound) {
                     ParryHelper.playParrySound(dys);
@@ -107,7 +128,7 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
                 if (dys instanceof PlayerEntity player) {
                     if (source.getAttacker() instanceof LivingEntity attacker) {
                         if (isAxeWielder(attacker)) {
-                            ParryHelper.disableParryItem(player, dys.getActiveItem().getItem());
+                            ParryHelper.disableParryItem(player, item);
                             ParryHelper.playGuardBreakSound(player);
                             playSound = false;
                         }
@@ -121,7 +142,7 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
 
 
             // interrupting block action after PARRYING or FULLY BLOCKING (no dmg) attack with tool
-            if (((ParryItem) dys.getActiveItem().getItem()).frycparry_getParryAttributes().shouldStopUsingItemAfterBlockOrParry()) {
+            if (((ParryItem) item).frycparry_getParryAttributes().shouldStopUsingItemAfterBlockOrParry()) {
                 ((CanBlock) dys).frycparry_stopUsingItemParry();
                 if (shouldSwingHand) dys.swingHand(dys.getActiveHand(), true);
             }
@@ -129,9 +150,7 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
             //damaging item that is not shield
             if (!ParryHelper.hasShieldEquipped(dys)) {
                 if (dys.getMainHandStack().isDamageable()) {
-                    dys.getMainHandStack().damage(1, dys, (entity) -> {
-                        entity.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND);
-                    });
+                    dys.getMainHandStack().damage((int) (amount * 6), dys, (entity) -> entity.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
                 }
             }
         }
@@ -141,7 +160,7 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
         return entity.getMainHandStack().getItem() instanceof AxeItem;
     }
 
-    @ModifyVariable(method = "damage(Lnet/minecraft/entity/damage/DamageSource;F)Z", at = @At("HEAD"), ordinal = 0)
+    @ModifyVariable(method = "damage(Lnet/minecraft/entity/damage/DamageSource;F)Z", at = @At("HEAD"), ordinal = 0, argsOnly = true)
     private float blocking(float amount, DamageSource source) {
         LivingEntity dys = ((LivingEntity) (Object) this);
         if (dys.getActiveItem().isEmpty() || !ParryHelper.isItemParryEnabled(dys.getActiveItem()) || dys.getWorld().isClient())
@@ -149,11 +168,11 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
         if (ParryHelper.attackWasBlocked(source, dys)) {
             if (ParryHelper.attackWasParried(source, dys.getActiveItem(), dys)) {
                 ((CanBlock) dys).frycparry_setParryDataToTrue();
+                //handle at net.fryc.frycparry.mixin.LivingEntityMixin.parryOrFullyBlock
                 return amount;
             }
             if (amount > 0.0F && !dys.blockedByShield(source)) {
                 boolean playSound = true;
-                float originalDamage = amount;
 
                 if (source.isExplosive()) {
                     ParryItem parryItem = (ParryItem) dys.getActiveItem().getItem();
@@ -193,18 +212,20 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
                 //damaging item that is not shield
                 if (!ParryHelper.hasShieldEquipped(dys)) {
                     if (dys.getMainHandStack().isDamageable()) {
-
-                        dys.getMainHandStack().damage(1, dys, (entity) -> {
-                            entity.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND);
-                        });
+                        dys.getMainHandStack().damage(
+                                (int) (8 * amount), dys, (entity) -> entity.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
                     }
                 } else {
-                    dys.damageShield(originalDamage);
                     if (dys.getActiveItem().isEmpty()) dys.stopUsingItem();
                 }
             }
         }
         return amount;
+    }
+
+    @WrapOperation(method = "disableShield", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/player/ItemCooldownManager;set(Lnet/minecraft/item/Item;I)V"))
+    private void wrapSetCooldownForShield(ItemCooldownManager instance, Item pItem, int pDuration, Operation<Void> original){
+        if (!instance.isCoolingDown(pItem)) original.call(instance, pItem, pDuration);
     }
 
 
@@ -277,14 +298,10 @@ abstract class LivingEntityMixin extends Entity implements CanBlock {
         dys.clearActiveItem();
     }
 
-    @SuppressWarnings({"InvalidInjectorMethodSignature", "MixinAnnotationTarget"})
-    @WrapOperation(method = "damage", at = {
-            //For user side obfuscated environment
-            @At(value = "INVOKE", target = "Lnet/minecraft/class_1297;canKnockBackTarget(Lnet/minecraft/class_1309;)Z", remap = false),
-            //For dev side environment
-            @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;canKnockBackTarget(Lnet/minecraft/entity/LivingEntity;)Z", remap = false)}, expect = 1, require = 1)
-    private boolean redirectFixSwordBlockDamage(Entity instance, LivingEntity livingEntity, Operation<Boolean> original) {
-        if (!(this.activeItemStack.getItem() instanceof ShieldItem)) {
+    @SuppressWarnings({"UnresolvedLocalCapture", "LocalMayBeArgsOnly"})
+    @WrapOperation(method = "damage", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;canKnockBackTarget(Lnet/minecraft/entity/LivingEntity;)Z"), require = 0)
+    private boolean redirectFixSwordBlockDamage(Entity instance, LivingEntity livingEntity, Operation<Boolean> original, @Local(name = "damageReducedByShield", index = 4) boolean damageReducedByShield, @Local(name = "item", index = 6) Item item) {
+        if (damageReducedByShield && !(item instanceof ShieldItem)) {
             return false;
         }
         return original.call(instance, livingEntity);

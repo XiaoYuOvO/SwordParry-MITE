@@ -1,5 +1,7 @@
 package net.fryc.frycparry.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.fryc.frycparry.effects.ModEffects;
 import net.fryc.frycparry.util.ParryHelper;
 import net.fryc.frycparry.util.interfaces.CanBlock;
@@ -7,6 +9,7 @@ import net.fryc.frycparry.util.interfaces.ParryItem;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.ItemCooldownManager;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ShieldItem;
@@ -15,6 +18,7 @@ import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(PlayerEntity.class)
@@ -117,8 +121,13 @@ abstract class PlayerEntityMixin extends LivingEntity {
 
     @Inject(method = "takeShieldHit(Lnet/minecraft/entity/LivingEntity;)V", at = @At("HEAD"), cancellable = true)
     private void dontDisableShield(LivingEntity attacker, CallbackInfo info) {
-        super.takeShieldHit(attacker);
+//        super.takeShieldHit(attacker);
         info.cancel();
+    }
+
+    @WrapOperation(method = "disableShield", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/player/ItemCooldownManager;set(Lnet/minecraft/item/Item;I)V"))
+    private void dontMakeShieldCooldown(ItemCooldownManager instance, Item pItem, int pDuration, Operation<Void> original){
+
     }
 
 
